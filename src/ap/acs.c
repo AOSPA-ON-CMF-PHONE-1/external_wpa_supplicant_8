@@ -342,6 +342,7 @@ static void acs_cleanup_mode(struct hostapd_hw_modes *mode)
 		chan->flag |= HOSTAPD_CHAN_SURVEY_LIST_INITIALIZED;
 		chan->min_nf = 0;
 		chan->punct_bitmap = 0;
+		chan->interference_bss_based = false;
 	}
 }
 
@@ -559,7 +560,7 @@ static int acs_surveys_are_sufficient(struct hostapd_iface *iface)
 static int acs_usable_chan(struct hostapd_channel_data *chan)
 {
 	if (chan->interference_bss_based)
-		return 1;
+		return !(chan->flag & HOSTAPD_CHAN_DISABLED);
 
 	return !dl_list_empty(&chan->survey_list) &&
 		!(chan->flag & HOSTAPD_CHAN_DISABLED) &&
@@ -962,8 +963,7 @@ acs_find_ideal_chan_mode(struct hostapd_iface *iface,
 
 		/* If the AP is in the 5 GHz or 6 GHz band, lets prefer a less
 		 * crowded primary channel if one was found in the segment */
-		if (iface->current_mode &&
-		    iface->current_mode->mode == HOSTAPD_MODE_IEEE80211A &&
+		if (mode->mode == HOSTAPD_MODE_IEEE80211A &&
 		    chan != best) {
 			wpa_printf(MSG_DEBUG,
 				   "ACS: promoting channel %d over %d (less interference %Lg/%Lg)",
@@ -1248,26 +1248,20 @@ static int acs_study_survey_based(struct hostapd_iface *iface)
 }
 
 
-static int acs_study_bss_based(struct hostapd_iface *iface)
+static void acs_study_bss_based_mode(struct hostapd_hw_modes *mode,
+				     struct wpa_scan_results *scan_res)
 {
-	struct wpa_scan_results *scan_res;
 	int j;
 
-	wpa_printf(MSG_DEBUG, "ACS: Trying BSS-based ACS");
-
-	scan_res = hostapd_driver_get_scan_results(iface->bss[0]);
-	if (!scan_res) {
-		wpa_printf(MSG_INFO, "ACS: Scan request failed");
-		hostapd_setup_interface_complete(iface, 1);
-		return -1;
-	}
-
-	for (j = 0; j < iface->current_mode->num_channels; j++) {
+	for (j = 0; j < mode->num_channels; j++) {
 		struct hostapd_channel_data *chan;
 		unsigned int bss_on_ch = 0;
 		size_t i;
 
-		chan = &iface->current_mode->channels[j];
+		chan = &mode->channels[j];
+		if (chan->flag & HOSTAPD_CHAN_DISABLED)
+			continue;
+
 		for (i = 0; i < scan_res->num; i++) {
 			struct wpa_scan_res *bss = scan_res->res[i];
 
@@ -1280,6 +1274,29 @@ static int acs_study_bss_based(struct hostapd_iface *iface)
 			   chan->chan, chan->freq, bss_on_ch);
 		chan->interference_factor = bss_on_ch;
 		chan->interference_bss_based = true;
+	}
+}
+
+
+static int acs_study_bss_based(struct hostapd_iface *iface)
+{
+	struct wpa_scan_results *scan_res;
+	int i;
+
+	wpa_printf(MSG_DEBUG, "ACS: Trying BSS-based ACS");
+
+	scan_res = hostapd_driver_get_scan_results(iface->bss[0]);
+	if (!scan_res) {
+		wpa_printf(MSG_INFO, "ACS: Scan request failed");
+		hostapd_setup_interface_complete(iface, 1);
+		return -1;
+	}
+
+	for (i = 0; i < iface->num_hw_features; i++) {
+		struct hostapd_hw_modes *mode = &iface->hw_features[i];
+
+		if (!hostapd_hw_skip_mode(iface, mode))
+			acs_study_bss_based_mode(mode, scan_res);
 	}
 
 	wpa_scan_results_free(scan_res);
