@@ -736,14 +736,16 @@ cc_defaults {
         "-DCONFIG_DPP3",
         "-DCONFIG_FST",
         "-DCONFIG_OCV",
-        "-DCONFIG_SUPPLICANT_VENDOR_AIDL",
         "-DCONFIG_IEEE80211AX",
         "-DCONFIG_IEEE80211BE",
         "-DCONFIG_HE_OVERRIDES",
         "-DCONFIG_ENC_ASSOC",
         "-DCONFIG_PMKSA_PRIVACY",
         "-DCONFIG_IEEE8021X_AUTH",
-    ],
+    ] + select(soong_config_variable("wpa_supplicant_8", "board_wlan_device"), {
+        "MediaTek": [],
+        default: ["-DCONFIG_SUPPLICANT_VENDOR_AIDL"],
+    }),
 }
 
 cc_defaults {
@@ -764,17 +766,27 @@ cc_defaults {
         "src/fst/fst_ctrl_iface.c",
         "src/ap/ieee802_11_he.c",
         "src/ap/ieee802_11_eht.c",
-        "vendor_aidl/aidl_vendor.cpp",
-        "vendor_aidl/aidl_vendor_manager.cpp",
-        "vendor_aidl/vendorsta_iface.cpp",
-        "vendor_aidl/supplicantvendor.cpp",
-    ],
-    shared_libs: [
-        "vendor.qti.hardware.wifi.supplicant-V1-ndk",
-    ],
-    export_include_dirs: [
-        "vendor_aidl",
-    ],
+    ] + select(soong_config_variable("wpa_supplicant_8", "board_wlan_device"), {
+        "MediaTek": [],
+        default: [
+            "vendor_aidl/aidl_vendor.cpp",
+            "vendor_aidl/aidl_vendor_manager.cpp",
+            "vendor_aidl/vendorsta_iface.cpp",
+            "vendor_aidl/supplicantvendor.cpp",
+        ],
+    }),
+    shared_libs: select(soong_config_variable("wpa_supplicant_8", "board_wlan_device"), {
+        "MediaTek": [],
+        default: [
+            "vendor.qti.hardware.wifi.supplicant-V1-ndk",
+        ],
+    }),
+    export_include_dirs: select(soong_config_variable("wpa_supplicant_8", "board_wlan_device"), {
+        "MediaTek": [],
+        default: [
+            "vendor_aidl",
+        ],
+    }),
 }
 
 cc_defaults {
@@ -805,6 +817,7 @@ cc_defaults {
         "bcmdhd": ["-DCONFIG_DRIVER_NL80211_BRCM"],
         "synadhd": ["-DCONFIG_DRIVER_NL80211_SYNA"],
         "qcwcn": ["-DCONFIG_DRIVER_NL80211_QCA"],
+        "MediaTek": [],
         default: ["-DCONFIG_DRIVER_NL80211_QCA"],
     }),
 }
