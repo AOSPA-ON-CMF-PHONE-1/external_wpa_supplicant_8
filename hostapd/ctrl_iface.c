@@ -4880,14 +4880,21 @@ int hostapd_mld_ctrl_iface_init(struct hostapd_mld *mld)
 	if (!mld->ctrl_interface)
 		return 0;
 
-	if (mkdir(mld->ctrl_interface, S_IRWXU | S_IRWXG) < 0) {
-		if (errno == EEXIST) {
+	{
+		struct stat st;
+
+		if (stat(mld->ctrl_interface, &st) == 0 && S_ISDIR(st.st_mode)) {
 			wpa_printf(MSG_DEBUG,
 				   "Using existing control interface directory.");
-		} else {
-			wpa_printf(MSG_ERROR, "mkdir[ctrl_interface]: %s",
-				   strerror(errno));
-			goto fail;
+		} else if (mkdir(mld->ctrl_interface, S_IRWXU | S_IRWXG) < 0) {
+			if (errno == EEXIST) {
+				wpa_printf(MSG_DEBUG,
+					   "Using existing control interface directory.");
+			} else {
+				wpa_printf(MSG_ERROR, "mkdir[ctrl_interface]: %s",
+					   strerror(errno));
+				goto fail;
+			}
 		}
 	}
 
@@ -5170,14 +5177,22 @@ fail:
 	if (hapd->conf->ctrl_interface == NULL)
 		return 0;
 
-	if (mkdir(hapd->conf->ctrl_interface, S_IRWXU | S_IRWXG) < 0) {
-		if (errno == EEXIST) {
+	{
+		struct stat st;
+
+		if (stat(hapd->conf->ctrl_interface, &st) == 0 &&
+		    S_ISDIR(st.st_mode)) {
 			wpa_printf(MSG_DEBUG, "Using existing control "
 				   "interface directory.");
-		} else {
-			wpa_printf(MSG_ERROR, "mkdir[ctrl_interface]: %s",
-				   strerror(errno));
-			goto fail;
+		} else if (mkdir(hapd->conf->ctrl_interface, S_IRWXU | S_IRWXG) < 0) {
+			if (errno == EEXIST) {
+				wpa_printf(MSG_DEBUG, "Using existing control "
+					   "interface directory.");
+			} else {
+				wpa_printf(MSG_ERROR, "mkdir[ctrl_interface]: %s",
+					   strerror(errno));
+				goto fail;
+			}
 		}
 	}
 
@@ -5985,21 +6000,29 @@ fail:
 		return 0;
 	}
 
-	if (mkdir(interface->global_iface_path, S_IRWXU | S_IRWXG) < 0) {
-		if (errno == EEXIST) {
+	{
+		struct stat st;
+
+		if (stat(interface->global_iface_path, &st) == 0 &&
+		    S_ISDIR(st.st_mode)) {
 			wpa_printf(MSG_DEBUG, "Using existing control "
 				   "interface directory.");
-		} else {
-			wpa_printf(MSG_ERROR, "mkdir[ctrl_interface]: %s",
+		} else if (mkdir(interface->global_iface_path, S_IRWXU | S_IRWXG) < 0) {
+			if (errno == EEXIST) {
+				wpa_printf(MSG_DEBUG, "Using existing control "
+					   "interface directory.");
+			} else {
+				wpa_printf(MSG_ERROR, "mkdir[ctrl_interface]: %s",
+					   strerror(errno));
+				goto fail;
+			}
+		} else if (interface->ctrl_iface_group &&
+			   lchown(interface->global_iface_path, -1,
+				  interface->ctrl_iface_group) < 0) {
+			wpa_printf(MSG_ERROR, "lchown[ctrl_interface]: %s",
 				   strerror(errno));
 			goto fail;
 		}
-	} else if (interface->ctrl_iface_group &&
-		   lchown(interface->global_iface_path, -1,
-			  interface->ctrl_iface_group) < 0) {
-		wpa_printf(MSG_ERROR, "lchown[ctrl_interface]: %s",
-			   strerror(errno));
-		goto fail;
 	}
 
 	if (os_strlen(interface->global_iface_path) + 1 +
@@ -6105,6 +6128,7 @@ void hostapd_global_ctrl_iface_deinit(struct hapd_interfaces *interfaces)
 			os_free(fname);
 		}
 
+#ifndef ANDROID
 		if (interfaces->global_iface_path &&
 		    rmdir(interfaces->global_iface_path) < 0) {
 			if (errno == ENOTEMPTY) {
@@ -6118,6 +6142,7 @@ void hostapd_global_ctrl_iface_deinit(struct hapd_interfaces *interfaces)
 					   strerror(errno));
 			}
 		}
+#endif /* !ANDROID */
 #endif /* CONFIG_CTRL_IFACE_UDP */
 	}
 
